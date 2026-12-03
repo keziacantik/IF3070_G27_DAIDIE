@@ -17,8 +17,11 @@ class RegressionPreprocessor(Preprocessor):
     DEFAULT_CATEGORICAL = ("posisi_utama", "kaki_dominan", "tipe_badan")
 
     def __init__(self, categorical_cols=DEFAULT_CATEGORICAL,
-                 data_dir="data/prediksi_bola", **kwargs):
+                 data_dir="data/prediksi_bola", drop_first=True, **kwargs):
         super().__init__(data_dir=data_dir, **kwargs)
+        # drop_first menghindari dummy trap: kolom one-hot satu fitur selalu berjumlah 1,
+        # sehingga kolinear sempurna dengan intercept dan membuat OLS tidak well-posed.
+        self.drop_first = drop_first
         self.sentinel_cols = []  # dataset ini tidak memakai -1 sebagai penanda kosong
         self.categorical_cols = list(categorical_cols)
         self.encoder_ = None
@@ -40,7 +43,7 @@ class RegressionPreprocessor(Preprocessor):
         )
 
     def fit(self, X):
-        self.encoder_ = OneHotEncoder(self.categorical_cols).fit(X)
+        self.encoder_ = OneHotEncoder(self.categorical_cols, drop_first=self.drop_first).fit(X)
         return super().fit(X)
 
     def _clean(self, df):
