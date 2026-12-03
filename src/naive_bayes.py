@@ -121,6 +121,18 @@ class DiscretizedNaiveBayes(_BaseNaiveBayes):
                 cnt = np.bincount(Xc[:, j], minlength=K)[:K] + self.alpha
                 self.feature_log_prob_[c, j, :K] = np.log(cnt / cnt.sum())
 
+    def mutual_information(self):
+        # I(X_j; C) per fitur, dihitung dari parameter model yang sudah di-fit:
+        # sum_c sum_b P(c) P(b|c) log(P(b|c) / P(b)), dengan P(b) = sum_c P(c) P(b|c).
+        # Dipakai untuk menggambar graf hubungan fitur dan kelas.
+        prior = np.exp(self.class_log_prior_)
+        mi = np.empty(len(self.n_categories_))
+        for j, K in enumerate(self.n_categories_):
+            cond = np.exp(self.feature_log_prob_[:, j, :K])        # P(bin | kelas), (C, K)
+            joint = prior[:, None] * cond
+            mi[j] = float((joint * np.log(cond / joint.sum(axis=0))).sum())
+        return mi
+
     def _joint_log_likelihood(self, X):
         codes = self.discretize(X)                                  # (m, d)
         # feature_log_prob_[c, j, codes[i, j]] -> (C, m, d), lalu dijumlah atas fitur
