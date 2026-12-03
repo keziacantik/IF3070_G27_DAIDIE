@@ -8,22 +8,34 @@ class RegressionPreprocessor(Preprocessor):
     """Preprocessor untuk dataset regresi rating pemain (prediksi_bola).
 
     Memakai ulang seluruh pipeline Preprocessor (imputasi median + indikator
-    missing, log1p, seleksi fitur, standarisasi, PCA) dan hanya mengganti dua hal:
-      1. kolom kategorikal di-one-hot encode sebelum dibersihkan, dan
-      2. split train-validasi acak biasa, karena target kontinu tidak bisa
+    missing, seleksi fitur, standarisasi, PCA) dan mengganti tiga hal:
+      1. kolom kategorikal di-one-hot encode sebelum dibersihkan,
+      2. log1p hanya untuk kolom uang yang dipilih (`log1p_cols`), bukan
+         berdasarkan skewness, karena atribut skill (misalnya kiper_*) masuk
+         ke rating secara linear dan rusak bila di-log, dan
+      3. split train-validasi acak biasa, karena target kontinu tidak bisa
          di-stratify per kelas.
+
+    Secara default filter korelasi dimatikan (corr_threshold=1.0): atribut yang
+    saling berkorelasi tinggi (misalnya tekel_berdiri dan tekel_meluncur) tetap
+    punya bobot sendiri-sendiri di rumus rating tiap posisi.
     """
 
     DEFAULT_CATEGORICAL = ("posisi_utama", "kaki_dominan", "tipe_badan")
+    DEFAULT_LOG1P = ("nilai_pasar", "gaji", "klausul_pelepasan")
 
     def __init__(self, categorical_cols=DEFAULT_CATEGORICAL,
-                 data_dir="data/prediksi_bola", drop_first=True, **kwargs):
+                 data_dir="data/prediksi_bola", drop_first=True,
+                 log1p_cols=DEFAULT_LOG1P, **kwargs):
+        kwargs.setdefault("log_skew_threshold", np.inf)  # log otomatis dimatikan
+        kwargs.setdefault("corr_threshold", 1.0)
         super().__init__(data_dir=data_dir, **kwargs)
         # drop_first menghindari dummy trap: kolom one-hot satu fitur selalu berjumlah 1,
         # sehingga kolinear sempurna dengan intercept dan membuat OLS tidak well-posed.
         self.drop_first = drop_first
         self.sentinel_cols = []  # dataset ini tidak memakai -1 sebagai penanda kosong
         self.categorical_cols = list(categorical_cols)
+        self.log1p_cols = list(log1p_cols)
         self.encoder_ = None
 
     def split(self, df):
@@ -49,4 +61,8 @@ class RegressionPreprocessor(Preprocessor):
     def _clean(self, df):
         if self.encoder_ is not None:
             df = self.encoder_.transform(df)
-        return super()._clean(df)
+        df = super()._clean(df)
+        for c in self.log1p_cols:
+            if c in df.columns:
+                df[c] = np.log1p(df[c].clip(lower=0))  # NaN tetap NaN, lalu diimputasi
+        return df
