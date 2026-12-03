@@ -8,7 +8,8 @@ class KNN:
     METRICS = ("euclidean", "manhattan", "minkowski")
     WEIGHTS = ("uniform", "distance")
 
-    def __init__(self, k=5, metric="euclidean", p=2, weights="uniform", max_batch_bytes=64_000_000):
+    def __init__(self, k=5, metric="euclidean", p=2, weights="uniform", distance_power=1.0,
+                 max_batch_bytes=64_000_000):
         if metric not in self.METRICS:
             raise ValueError(f"metric harus salah satu dari {self.METRICS}")
         if weights not in self.WEIGHTS:
@@ -17,6 +18,7 @@ class KNN:
         self.metric = metric
         self.p = p
         self.weights = weights
+        self.distance_power = distance_power  # bobot tetangga = 1 / jarak^distance_power
         self.max_batch_bytes = max_batch_bytes  # batas memori matriks selisih per batch
 
         self.X_train_ = None
@@ -84,10 +86,12 @@ class KNN:
     def _neighbor_weights(self, dist):
         if self.weights == "uniform":
             return np.ones_like(dist)
-        # Bobot 1/jarak. Jika ada tetangga dengan jarak 0, hanya tetangga itu yang dipakai
+        # Bobot 1/jarak^g, dihitung relatif terhadap tetangga terdekat (dist terurut naik)
+        # agar tidak overflow untuk g besar; hasil setelah normalisasi sama.
+        # Jika ada tetangga dengan jarak 0, hanya tetangga itu yang dipakai
         # (bobot 1), sama seperti scikit-learn.
-        with np.errstate(divide="ignore"):
-            w = 1.0 / dist
+        with np.errstate(divide="ignore", invalid="ignore"):
+            w = (dist[:, :1] / dist) ** self.distance_power
         zero = dist == 0
         rows = zero.any(axis=1)
         w[rows] = zero[rows].astype(float)
